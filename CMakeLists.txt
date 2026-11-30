@@ -409,7 +409,48 @@ if(WIN32 AND EXISTS "${GT6_SDL2_DIR}/lib/x64/SDL2.lib")
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
                 "${GT6_SDL2_DIR}/lib/x64/SDL2.dll" "$<TARGET_FILE_DIR:${PROJECT_NAME}>")
     message(STATUS "Pad backend:     SDL2 (${GT6_SDL2_DIR}) + keyboard fallback")
+
+    # Optional, original MIT virtual G27 USB bridge (no pad emulation).
+    # The archive's gt6-native-g27/ directory is copied beside CMakeLists.
+    set(GT6_NATIVE_G27_DIR "${CMAKE_CURRENT_SOURCE_DIR}/gt6-native-g27" CACHE PATH
+        "Source directory of the opt-in native GT6 G27 USB integration")
+    if(EXISTS "${GT6_NATIVE_G27_DIR}/integration/gt6_native_runtime.c")
+        target_sources(ps3recomp_runtime PRIVATE
+            "${GT6_NATIVE_G27_DIR}/ffb_core.c"
+            "${GT6_NATIVE_G27_DIR}/vusb_g27.c"
+            "${GT6_NATIVE_G27_DIR}/wheel_bus.c"
+            "${GT6_NATIVE_G27_DIR}/lv2_usb_bridge.c"
+            "${GT6_NATIVE_G27_DIR}/lv2_usb_abi.c"
+            "${GT6_NATIVE_G27_DIR}/hle_usb_bridge.c"
+            "${GT6_NATIVE_G27_DIR}/lv2_usb_sync.c"
+            "${GT6_NATIVE_G27_DIR}/perf_metrics.c"
+            "${GT6_NATIVE_G27_DIR}/ffb_pump.c"
+            "${GT6_NATIVE_G27_DIR}/g29_input.c"
+            "${GT6_NATIVE_G27_DIR}/sdl_ffb_backend.c"
+            "${GT6_NATIVE_G27_DIR}/integration/gt6_hle_registration.c"
+            "${GT6_NATIVE_G27_DIR}/integration/gt6_native_runtime.c")
+        target_include_directories(ps3recomp_runtime PRIVATE
+            "${GT6_NATIVE_G27_DIR}"
+            "${GT6_NATIVE_G27_DIR}/integration"
+            "${PS3RECOMP_DIR}/runtime/syscalls"
+            "${PS3RECOMP_DIR}/runtime/ppu")
+        target_compile_definitions(ps3recomp_runtime PRIVATE GT6_NATIVE_G27_INTEGRATION=1 GT6_USB_QPC_CLOCK=1 GT6_USB_COALESCE=1)
+        # Experimental cellUsbd imports need 0080 (checked PPU callbacks)
+        # and 0081 (tracked guest-memory allocator). OFF by default.
+        option(GT6_NATIVE_G27_COMPLETE_HLE "Integrated GT6 cellUsbd HLE" ON)
+        if(GT6_NATIVE_G27_COMPLETE_HLE)
+            target_compile_definitions(ps3recomp_runtime PRIVATE GT6_NATIVE_G27_HLE_ABI_COMPLETE=1)
+        endif()
+        message(STATUS "GT6 native G27: HLE=${GT6_NATIVE_G27_COMPLETE_HLE}, runtime opt-in GT6_NATIVE_G27=1; motor OFF by default")
+    else()
+        if(GT6_NATIVE_G27_COMPLETE_HLE)
+            message(FATAL_ERROR "GT6 native G27 HLE requested, but gt6-native-g27 sources are missing: ${GT6_NATIVE_G27_DIR}")
+        endif()
+    endif()
 else()
+    if(GT6_NATIVE_G27_COMPLETE_HLE)
+        message(FATAL_ERROR "GT6 native G27 HLE requested, but SDL2 Windows development package is missing: ${GT6_SDL2_DIR}")
+    endif()
     message(STATUS "Pad backend:     XInput + keyboard (no third_party/SDL2)")
 endif()
 

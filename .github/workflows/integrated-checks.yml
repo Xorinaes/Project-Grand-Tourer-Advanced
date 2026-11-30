@@ -1,0 +1,40 @@
+name: Integrated source checks
+on:
+  push:
+    branches: [feature/native-g27-rsx-integrated]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - run: python3 tools/apply_integrated_patches.py
+      - run: make -C gt6-native-g27 test
+      - name: USB cadence
+        working-directory: gt6-native-g27
+        run: |
+          cc -std=c11 -O2 -DGT6_USB_COALESCE -pthread -o /tmp/cadence ffb_core.c vusb_g27.c wheel_bus.c lv2_usb_bridge.c hle_usb_bridge.c tests/test_usb_cadence_model.c
+          /tmp/cadence
+      - run: python3 ps3recomp/tools/test_rsx_immediate_vertices.py
+      - run: python3 ps3recomp/tools/test_live_draw_sampler_key.py
+      - name: Renderer CPU tests
+        run: |
+          git clone https://github.com/microsoft/DirectX-Headers.git /tmp/dxheaders
+          git -C /tmp/dxheaders checkout 61c7718954ec73dbdd43c723240fe1a0452a3724
+          cd ps3recomp
+          mkdir -p /tmp/fixture
+          python3 libs/video/tests/generate_live_descriptor_fixture.py /tmp/fixture
+          python3 libs/video/tests/generate_live_lookup_fixture.py /tmp/fixture
+          python3 libs/video/tests/generate_render_state_fixture.py /tmp/fixture
+          python3 libs/video/tests/generate_draw_descriptor_history_fixture.py /tmp/fixture
+          flags="-std=gnu17 -O2 -I/tmp/dxheaders/include/wsl/stubs -I/tmp/dxheaders/include/directx -Iinclude -I/tmp/fixture"
+          for test in test_live_descriptor_cpu test_live_texture_lru_cpu test_live_lookup_cpu test_draw_descriptor_history test_present_aa_plan; do
+            gcc $flags libs/video/tests/$test.c -lm -o /tmp/$test
+            /tmp/$test
+          done
+          gcc $flags libs/video/tests/test_live_mrt_state_cpu.c libs/video/rsx_dispatch.c -lm -o /tmp/mrt
+          /tmp/mrt

@@ -55,3 +55,7 @@ cars.json
 parts_index.txt
 /tools/ps3/
 /trainer/publish/
+
+!/gt6-native-g27/
+!/.github/
+!/BUILD-INTEGRATED-PL.md
